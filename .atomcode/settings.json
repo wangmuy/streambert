@@ -1,0 +1,20 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": {
+          "fileRegex": "(package-lock\\.json|yarn\\.lock)$"
+        },
+        "block": true,
+        "message": "⚠️ 请不要直接编辑 lock 文件，使用 npm install/yarn 来更新。"
+      },
+      {
+        "matcher": {
+          "fileRegex": "\\.env.*$"
+        },
+        "block": true,
+        "message": "⚠️ .env 文件包含敏感信息，已阻止读取/编辑。"
+      }
+    ]
+  }
+}

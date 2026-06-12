@@ -4,3 +4,6 @@ download_config.ini
 dist/
 *.zip
 *secret.txt
+
+# AtomCode local-scope configs (machine-specific)
+.atomcode/local/
