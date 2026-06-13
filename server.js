@@ -18,18 +18,24 @@
 // CLI arguments:
 //   --proxy <url> - override HTTP_PROXY env
 
-// Bootstrap global-agent for Node.js http/https proxy support
-// (affects allmanga resolver, subtitle downloads, etc.)
-try { require("global-agent").bootstrap(); } catch {}
-
-// Parse --proxy CLI arg (override HTTP_PROXY env)
+// Parse --proxy CLI arg BEFORE bootstrapping global-agent (env must be set first)
 const proxyArgIdx = process.argv.indexOf("--proxy");
 if (proxyArgIdx !== -1 && process.argv[proxyArgIdx + 1]) {
   const proxyUrl = process.argv[proxyArgIdx + 1];
   process.env.HTTP_PROXY = proxyUrl;
   process.env.HTTPS_PROXY = proxyUrl;
   process.env.NO_PROXY = "localhost,127.0.0.1,[::1]";
-  console.log(`[server] Using proxy: ${proxyUrl}`);
+}
+
+// Bootstrap global-agent for Node.js http/https proxy support
+// (affects allmanga resolver, subtitle downloads, tmdb, etc.)
+// MUST happen after HTTP_PROXY env is set.
+try {
+  require("global-agent").bootstrap();
+  const proxyUrl = process.env.HTTP_PROXY;
+  if (proxyUrl) console.log(`[server] global-agent proxy: ${proxyUrl}`);
+} catch (e) {
+  console.warn("[server] global-agent not available:", e.message);
 }
 
 const express = require("express");
