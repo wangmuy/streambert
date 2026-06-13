@@ -195,14 +195,20 @@ app.get("/api/tmdb/*", async (req, res) => {
     const apiKey = getApiKey(req);
     if (!apiKey) return res.status(401).json({ error: "api_key query param required" });
     const tmdbPath = "/" + req.params[0];
+
+    // Forward ALL query params (except api_key) to TMDB
+    const queryParams = { ...req.query };
+    delete queryParams.api_key;
+    const queryString = Object.entries(queryParams)
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+      .join("&");
+    const fullPath = tmdbPath + (queryString ? "?" + queryString : "");
+
     const proxyUrl = process.env.HTTP_PROXY || process.env.HTTPS_PROXY || "none";
-    console.log(`[tmdb] proxying ${tmdbPath} (proxy=${proxyUrl})`);
+    console.log(`[tmdb] proxying ${fullPath.slice(0, 120)} (proxy=${proxyUrl})`);
     const start = Date.now();
-    const data = await tmdb.tmdbFetch(tmdbPath, apiKey, {
-      language: req.query.language,
-      page: req.query.page,
-    });
-    console.log(`[tmdb] ${tmdbPath} OK in ${Date.now() - start}ms`);
+    const data = await tmdb.tmdbFetchSimplePath(fullPath, apiKey);
+    console.log(`[tmdb] OK in ${Date.now() - start}ms`);
     res.json(data);
   } catch (e) {
     console.log(`[tmdb] FAIL ${req.params[0]}: ${e.message}`);

@@ -60,6 +60,39 @@ function httpsGet(urlStr, headers = {}) {
 }
 
 /**
+ * Fetch from TMDB API using a pre-built path (including query params).
+ * Used by server.js catch-all route to forward all request params directly.
+ */
+async function tmdbFetchSimplePath(fullPath, apiKey) {
+  const cacheKey = `${apiKey}|${fullPath}`;
+  const cached = getCached(cacheKey);
+  if (cached) return cached;
+
+  const url = `${TMDB_BASE}${fullPath}`;
+  console.log(`[tmdb] GET ${url.slice(0, 120)}...`);
+  const res = await httpsGet(url, {
+    Authorization: `Bearer ${apiKey}`,
+    Accept: "application/json",
+  });
+  console.log(`[tmdb] response ${res.status} (${res.body.length} bytes)`);
+
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("TMDB auth error");
+  }
+  if (res.status >= 400) throw new Error(`TMDB ${res.status}`);
+
+  let data;
+  try {
+    data = JSON.parse(res.body);
+  } catch (e) {
+    console.log(`[tmdb] JSON parse error: ${e.message}, body: ${res.body.slice(0, 200)}`);
+    throw new Error("Invalid JSON from TMDB");
+  }
+  setCache(cacheKey, data);
+  return data;
+}
+
+/**
  * Fetch from TMDB API via https.request (respects global-agent proxy).
  */
 async function tmdbFetch(path, apiKey, options = {}) {
@@ -138,6 +171,7 @@ async function getTrending(mediaType = "all", timeWindow = "week", apiKey, optio
 
 module.exports = {
   tmdbFetch,
+  tmdbFetchSimplePath,
   tmdbSearch,
   getMovie,
   getTV,
