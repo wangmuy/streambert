@@ -410,6 +410,7 @@ export default function MoviePage({
       connectWS();
       const unsub = onWS("m3u8-found", (data) => {
         setM3u8Url((prev) => (prev !== data.url ? data.url : prev));
+        setWebviewLoading(false); // hide loading overlay once m3u8 captured
       });
       return unsub;
     }
