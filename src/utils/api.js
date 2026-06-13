@@ -1,3 +1,5 @@
+import { isElectron, API_BASE } from "./env";
+
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const IMG_BASE = "https://image.tmdb.org/t/p";
 
@@ -70,6 +72,15 @@ function _releaseSlot() {
 }
 
 export const tmdbFetch = async (path, apiKey) => {
+  // Server mode: call REST API
+  if (!isElectron) {
+    const sep = path.includes("?") ? "&" : "?";
+    const lang = getTmdbLanguage();
+    const url = `${API_BASE}/api/tmdb${path}${sep}language=${lang}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`TMDB ${res.status}`);
+    return res.json();
+  }
   const localizedPath = withLanguage(path);
   const cacheKey = `${apiKey}|${localizedPath}`;
   const cached = _tmdbCache.get(cacheKey);
@@ -341,6 +352,16 @@ export const fetchAnilistData = async (
   type = "ANIME",
   tmdbId = null,
 ) => {
+  // Server mode: call REST API
+  if (!isElectron) {
+    try {
+      const res = await fetch(`${API_BASE}/api/anilist/search?q=${encodeURIComponent(title)}`);
+      if (!res.ok) return null;
+      return res.json();
+    } catch {
+      return null;
+    }
+  }
   const cacheKey = tmdbId
     ? `${type}__tmdb_${tmdbId}`
     : `${type}__${title.toLowerCase().trim()}`;

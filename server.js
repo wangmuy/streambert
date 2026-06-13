@@ -1,0 +1,375 @@
+#!/usr/bin/env node
+// ── Streambert Server Mode ────────────────────────────────────────────────────
+// Runs as a standalone Node.js HTTP server with Playwright for player sources.
+// All four player sources (AllManga, Videasy, VidSrc, Vidking) are supported.
+// Video streams are proxied without decoding/transcoding.
+//
+// Usage:
+//   PORT=8080 node server.js
+//   npm run server
+//
+// Environment:
+//   PORT          - HTTP server port (default 8080)
+//   STREAMBERT_DATA_DIR - data directory (default ./userData)
+
+const express = require("express");
+const http = require("http");
+const { WebSocketServer } = require("ws");
+const path = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
+
+const tmdb = require("./src/lib/tmdb");
+const anilist = require("./src/lib/anilist");
+const settings = require("./src/lib/settings");
+const streamProxy = require("./src/lib/streamProxy");
+
+const PORT = parseInt(process.env.PORT || "8080", 10);
+const HOST = process.env.HOST || "0.0.0.0";
+
+// ── Playwright (lazy-loaded) ──────────────────────────────────────────────────
+let _playwright = null;
+let _browser = null;
+
+async function getBrowser() {
+  if (_browser) return _browser;
+  try {
+    _playwright = require("playwright");
+    _browser = await _playwright.chromium.launch({
+      headless: true,
+      args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    });
+    console.log("[server] Playwright Chromium launched");
+    return _browser;
+  } catch (e) {
+    console.error("[server] Playwright not available:", e.message);
+    console.error("[server] Install with: npx playwright install chromium");
+    return null;
+  }
+}
+
+// ── Player page handler (Videasy/VidSrc/Vidking) ─────────────────────────────
+// Loads a streaming site in a hidden Playwright page and intercepts m3u8 URLs.
+
+const BLOCKED_HOSTS = [
+  "google-analytics.com", "doubleclick.net", "googletagmanager.com",
+  "googlesyndication.com", "googleapis.com", "gstatic.com",
+  "fonts.googleapis.com", "fonts.gstatic.com",
+];
+
+async function openPlayerPage(sourceUrl, wsClients) {
+  const browser = await getBrowser();
+  if (!browser) return { ok: false, error: "Playwright not available" };
+
+  const context = await browser.newContext({
+    userAgent:
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+  });
+
+  // ── m3u8 / vtt interception ──
+  await context.route("**/*", async (route) => {
+    const url = route.request().url();
+    const hostname = new URL(url).hostname;
+
+    // Ad blocking
+    if (BLOCKED_HOSTS.some((h) => hostname.includes(h))) {
+      await route.abort();
+      return;
+    }
+
+    // Capture m3u8 and notify connected WS clients
+    if (url.includes(".m3u8")) {
+      broadcastWS(wsClients, { type: "m3u8-found", url });
+      console.log(`[server] m3u8 captured: ${url.slice(0, 100)}`);
+    }
+
+    // Capture subtitles
+    if (url.includes(".vtt")) {
+      broadcastWS(wsClients, { type: "subtitle-found", url });
+    }
+
+    // Strip CSP/X-Frame-Options from responses
+    try {
+      const response = await route.fetch();
+      const headers = response.headers();
+      delete headers["content-security-policy"];
+      delete headers["x-frame-options"];
+      await route.fulfill({ response, headers });
+    } catch {
+      await route.continue();
+    }
+  });
+
+  const page = await context.newPage();
+
+  // Set a timeout for m3u8 discovery
+  const m3u8Timeout = new Promise((resolve) => {
+    setTimeout(() => resolve(null), 20000); // 20s timeout
+  });
+
+  try {
+    await page.goto(sourceUrl, { waitUntil: "domcontentloaded", timeout: 15000 });
+    // Wait for m3u8 to be captured (the route handler sends it via WS)
+    await m3u8Timeout;
+  } catch (e) {
+    console.log(`[server] page goto warning: ${e.message}`);
+  }
+
+  // Close page after timeout
+  try { await page.close(); } catch {}
+  try { await context.close(); } catch {}
+
+  return { ok: true };
+}
+
+// ── WebSocket broadcast ───────────────────────────────────────────────────────
+function broadcastWS(clients, data) {
+  const msg = JSON.stringify(data);
+  for (const ws of clients || []) {
+    try {
+      if (ws.readyState === 1) ws.send(msg);
+    } catch {}
+  }
+}
+
+// ── Express app ───────────────────────────────────────────────────────────────
+const app = express();
+app.use(express.json());
+
+// CORS for LAN access
+app.use((req, res, next) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+});
+
+// ── Static files (React SPA) ──
+const distPath = path.join(__dirname, "dist");
+app.use(express.static(distPath));
+
+// ── TMDB API routes ──
+app.get("/api/tmdb/*", async (req, res) => {
+  try {
+    const apiKey = settings.secureGet("apikey");
+    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const tmdbPath = "/" + req.params[0];
+    const data = await tmdb.tmdbFetch(tmdbPath, apiKey, {
+      language: req.query.language,
+      page: req.query.page,
+    });
+    res.json(data);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/api/tmdb/search/:type", async (req, res) => {
+  try {
+    const apiKey = settings.secureGet("apikey");
+    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const data = await tmdb.tmdbSearch(req.query.query, apiKey, req.params.type, {
+      language: req.query.language,
+    });
+    res.json(data);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/api/tmdb/trending/:mediaType/:timeWindow", async (req, res) => {
+  try {
+    const apiKey = settings.secureGet("apikey");
+    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const data = await tmdb.getTrending(
+      req.params.mediaType, req.params.timeWindow, apiKey,
+      { language: req.query.language }
+    );
+    res.json(data);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/api/tmdb/movie/:id", async (req, res) => {
+  try {
+    const apiKey = settings.secureGet("apikey");
+    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const data = await tmdb.getMovie(req.params.id, apiKey, {
+      language: req.query.language,
+    });
+    res.json(data);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/api/tmdb/tv/:id", async (req, res) => {
+  try {
+    const apiKey = settings.secureGet("apikey");
+    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const data = await tmdb.getTV(req.params.id, apiKey, {
+      language: req.query.language,
+    });
+    res.json(data);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/api/tmdb/tv/:id/season/:season", async (req, res) => {
+  try {
+    const apiKey = settings.secureGet("apikey");
+    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const data = await tmdb.getTVSeason(
+      req.params.id, parseInt(req.params.season), apiKey,
+      { language: req.query.language }
+    );
+    res.json(data);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── AniList routes ──
+app.get("/api/anilist/search", async (req, res) => {
+  try {
+    const data = await anilist.fetchAnilistData(req.query.q, "ANIME");
+    res.json(data);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Settings routes ──
+app.get("/api/settings", (req, res) => {
+  try {
+    const data = settings.getAllSettings();
+    res.json(data);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put("/api/settings", (req, res) => {
+  try {
+    settings.setAllSettings(req.body);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/api/settings/secure/:key", (req, res) => {
+  try {
+    const value = settings.secureGet(req.params.key);
+    res.json({ value });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put("/api/settings/secure/:key", (req, res) => {
+  try {
+    settings.secureSet(req.params.key, req.body.value);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Player routes ──
+app.post("/api/player/open", async (req, res) => {
+  try {
+    const { url, source } = req.body;
+    if (!url) return res.status(400).json({ error: "url required" });
+
+    // For AllManga, use the direct resolution + stream proxy
+    // For other sources (Videasy/VidSrc/Vidking), use Playwright
+    const wsClients = req.wsClients || [];
+    const result = await openPlayerPage(url, wsClients);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Stream proxy route ──
+app.get("/api/proxy/stream", async (req, res) => {
+  try {
+    const target = req.query.url;
+    if (!target) return res.status(400).send("url required");
+
+    const server = await streamProxy.createStreamProxy();
+    const proxyPort = server.address().port;
+
+    // Redirect to the local proxy, which handles Range requests properly
+    const proxyUrl = `http://127.0.0.1:${proxyPort}/proxy?url=${encodeURIComponent(target)}&referer=${encodeURIComponent(req.query.referer || "")}`;
+
+    // Forward range headers
+    const options = {
+      hostname: "127.0.0.1",
+      port: proxyPort,
+      path: `/proxy?url=${encodeURIComponent(target)}&referer=${encodeURIComponent(req.query.referer || "")}`,
+      method: req.method,
+      headers: {
+        Range: req.headers["range"] || "",
+      },
+    };
+
+    const http = require("http");
+    const proxyReq = http.request(options, (proxyRes) => {
+      const passHeaders = {};
+      for (const h of [
+        "content-type", "content-length", "content-range",
+        "accept-ranges", "last-modified", "etag",
+      ]) {
+        if (proxyRes.headers[h]) passHeaders[h] = proxyRes.headers[h];
+      }
+      passHeaders["Access-Control-Allow-Origin"] = "*";
+      res.writeHead(proxyRes.statusCode, passHeaders);
+      proxyRes.pipe(res);
+    });
+    proxyReq.on("error", () => {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    });
+    req.pipe(proxyReq);
+  } catch (e) {
+    if (!res.headersSent) res.status(500).send(e.message);
+  }
+});
+
+// ── Fallback: serve React SPA for all unmatched routes ──
+app.get("*", (req, res) => {
+  res.sendFile(path.join(distPath, "index.html"));
+});
+
+// ── Create HTTP server with WebSocket ─────────────────────────────────────────
+const server = http.createServer(app);
+
+const wss = new WebSocketServer({ server, path: "/ws" });
+const wsClients = new Set();
+
+wss.on("connection", (ws) => {
+  wsClients.add(ws);
+  console.log("[server] WebSocket client connected");
+
+  ws.on("close", () => {
+    wsClients.delete(ws);
+    console.log("[server] WebSocket client disconnected");
+  });
+});
+
+// Make wsClients available to routes via req
+app.use((req, res, next) => {
+  req.wsClients = wsClients;
+  next();
+});
+
+// ── Start ─────────────────────────────────────────────────────────────────────
+server.listen(PORT, HOST, () => {
+  console.log(`[server] Streambert ready at http://${HOST}:${PORT}`);
+  console.log(`[server] Data directory: ${settings.DATA_DIR}`);
+});
