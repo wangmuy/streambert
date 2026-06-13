@@ -2,9 +2,36 @@ import { useState, useEffect, useRef } from "react";
 import { StreambertLogo, PlayIcon } from "./Icons";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
+const isBrowser = typeof window !== "undefined" && !window.electron;
+const API_BASE = isBrowser ? window.location.origin : "";
 
 async function validateToken(token) {
-  // Step 1: Can we reach TMDB at all?
+  // Browser mode: validate through server (server handles proxy)
+  if (isBrowser) {
+    try {
+      const res = await fetch(`${API_BASE}/api/tmdb/configuration?api_key=${encodeURIComponent(token)}`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.status === 401) return { ok: false, reason: "invalid_token" };
+      if (res.status === 403) return { ok: false, reason: "forbidden" };
+      if (!res.ok) return { ok: false, reason: "tmdb_error", status: res.status };
+
+      // Also test a trending call
+      const testRes = await fetch(
+        `${API_BASE}/api/tmdb/trending/movie/week?api_key=${encodeURIComponent(token)}`,
+        { signal: AbortSignal.timeout(10000) },
+      );
+      if (!testRes.ok) return { ok: false, reason: "api_error", status: testRes.status };
+      return { ok: true };
+    } catch (err) {
+      if (err.name === "TimeoutError" || err.name === "AbortError") {
+        return { ok: false, reason: "timeout" };
+      }
+      return { ok: false, reason: "unreachable" };
+    }
+  }
+
+  // Electron desktop mode: validate directly (browser has system proxy)
   try {
     const pingRes = await fetch(`${TMDB_BASE}/configuration`, {
       headers: { Authorization: `Bearer ${token}` },
