@@ -32,10 +32,12 @@ function setEnvProxy(url) {
     process.env.HTTPS_PROXY = url;
     // Always bypass local addresses
     process.env.NO_PROXY = "localhost,127.0.0.1,[::1]";
+    console.log(`[proxy] HTTP_PROXY=${url} NO_PROXY=${process.env.NO_PROXY}`);
   } else {
     delete process.env.HTTP_PROXY;
     delete process.env.HTTPS_PROXY;
     delete process.env.NO_PROXY;
+    console.log("[proxy] HTTP_PROXY cleared");
   }
 }
 
@@ -51,10 +53,13 @@ async function setSessionProxy(url) {
       proxyRules: `http=${url};https=${url}`,
       proxyBypassRules: "<local>",
     };
+    console.log(`[proxy] setting session proxy: ${url}`);
     await Promise.all(sessions.map((s) => s.setProxy(config)));
+    console.log("[proxy] session proxy applied to all 3 sessions");
   } else {
     // Direct connection (no proxy)
     await Promise.all(sessions.map((s) => s.setProxy({ proxyRules: "direct" })));
+    console.log("[proxy] session proxy disabled (direct)");
   }
 }
 
@@ -106,4 +111,5 @@ module.exports = {
   register,
   applyProxyConfig,
   setEnvProxy,
+  getProxyUrl,
 };

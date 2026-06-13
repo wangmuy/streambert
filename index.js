@@ -523,14 +523,15 @@ if (!gotTheLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     _bench("app ready");
 
     // Apply proxy config from CLI args (if provided) before creating window,
-    // so sessions are configured with proxy from the start.
+    // so all three layers (sessions + env) are configured from the start.
     const cliConfig = parseCliArgs();
     if (cliConfig.enabled && cliConfig.url) {
-      proxyIpc.setEnvProxy(cliConfig.url);
+      console.log(`[boot] --proxy ${cliConfig.url} detected, applying to all layers`);
+      await proxyIpc.applyProxyConfig(cliConfig);
     }
 
     createWindow();
