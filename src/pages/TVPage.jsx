@@ -59,7 +59,7 @@ import {
 } from "../utils/storage";
 import { useAutoplay } from "../utils/useAutoplay";
 import { fetchAniSkipTimings } from "../utils/aniSkip";
-import { isElectron } from "../utils/env";
+import { isElectron, API_BASE } from "../utils/env";
 import { connectWS, onWS } from "../utils/ws";
 import {
   fetchTVRating,
@@ -795,6 +795,24 @@ export default function TVPage({
     });
     return () => window.electron.offM3u8Found(handler);
   }, []);
+
+  // Browser mode: start Playwright on server for non-AllManga sources
+  useEffect(() => {
+    if (isElectron) return;
+    if (!playing || !selectedEp) return;
+    if (isAsync) return; // AllManga handled elsewhere
+    const sourceUrl = getSourceUrl(
+      playerSource, "tv", item.id, playerEp.season, playerEp.episode, {},
+      playerAccentColor, playerSubLang,
+    );
+    if (!sourceUrl) return;
+    console.log(`[browser] starting Playwright for: ${sourceUrl.slice(0, 80)}`);
+    fetch(`${API_BASE}/api/player/open`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: sourceUrl, source: playerSource }),
+    }).catch((e) => console.log("[browser] player/open error:", e.message));
+  }, [playing, selectedEp, playerSource]);
 
   // Close source dropdown on scroll or click-outside
   useEffect(() => {
