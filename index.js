@@ -29,6 +29,8 @@ app.commandLine.appendSwitch("enable-features", "NetworkServiceInProcess2");
 // Cap disk cache and limit renderer processes (prevents RAM growth on multi-page navigation)
 app.commandLine.appendSwitch("disk-cache-size", String(80 * 1024 * 1024));
 app.commandLine.appendSwitch("renderer-process-limit", "3");
+// Disable sandbox for AppImage compatibility (SUID helper requires root:root 4755)
+app.commandLine.appendSwitch("no-sandbox");
 
 // -- Startup benchmark ---------------------------------------------------------
 const _t0 = Date.now();
