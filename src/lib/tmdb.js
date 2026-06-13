@@ -75,17 +75,25 @@ async function tmdbFetch(path, apiKey, options = {}) {
   if (cached) return cached;
 
   const url = `${TMDB_BASE}${localizedPath}`;
+  console.log(`[tmdb] GET ${url.slice(0, 120)}...`);
   const res = await httpsGet(url, {
     Authorization: `Bearer ${apiKey}`,
     Accept: "application/json",
   });
+  console.log(`[tmdb] response ${res.status} (${res.body.length} bytes)`);
 
   if (res.status === 401 || res.status === 403) {
     throw new Error("TMDB auth error");
   }
   if (!res.ok && res.status >= 400) throw new Error(`TMDB ${res.status}`);
 
-  const data = JSON.parse(res.body);
+  let data;
+  try {
+    data = JSON.parse(res.body);
+  } catch (e) {
+    console.log(`[tmdb] JSON parse error: ${e.message}, body: ${res.body.slice(0, 200)}`);
+    throw new Error("Invalid JSON from TMDB");
+  }
   setCache(cacheKey, data);
   return data;
 }
