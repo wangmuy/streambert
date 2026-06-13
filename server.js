@@ -149,6 +149,33 @@ async function openPlayerPage(sourceUrl, wsClients) {
     const response = await page.goto(sourceUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
     const status = response ? response.status() : "no response";
     console.log(`[playwright] page loaded: HTTP ${status}`);
+
+    // Try to click the play button (many sites require interaction to load video)
+    try {
+      // Wait a moment for the page JS to initialize
+      await page.waitForTimeout(1000);
+      // Try clicking the video element or common play button selectors
+      const playSelectors = [
+        "video",
+        ".play-button",
+        ".player-play",
+        "[class*='play']",
+        "button[aria-label*='Play']",
+        "#play-btn",
+        ".vjs-big-play-button",
+        ".mejs-overlay-button",
+      ];
+      for (const selector of playSelectors) {
+        const btn = await page.$(selector);
+        if (btn) {
+          await btn.click().catch(() => {});
+          console.log(`[playwright] clicked: ${selector}`);
+          break;
+        }
+      }
+    } catch {
+      // Play button click is best-effort
+    }
   } catch (e) {
     console.log(`[playwright] page goto error: ${e.message}`);
   }
