@@ -51,7 +51,7 @@ import {
   setFailoverSource,
   clearFailoverSource,
 } from "../utils/storage";
-import { isElectron, API_BASE } from "../utils/env";
+import { isElectron, isServerStream, API_BASE } from "../utils/env";
 import { connectWS, onWS } from "../utils/ws";
 import {
   fetchMovieRating,
@@ -422,9 +422,9 @@ export default function MoviePage({
     return () => window.electron.offM3u8Found(handler);
   }, []);
 
-  // Browser mode: start Playwright on server for non-AllManga sources
+  // Browser mode: start Playwright on server for non-AllManga sources (server-stream only)
   useEffect(() => {
-    if (isElectron) return;
+    if (isElectron || !isServerStream) return;
     if (!playing) return;
     if (sourceIsAsync(playerSource)) return; // AllManga handled elsewhere
     const sourceUrl = getSourceUrl(
@@ -1021,8 +1021,8 @@ export default function MoviePage({
                       : "visible",
                 }}
               />
-            ) : (
-              /* Browser mode: use <video> with proxy for m3u8 */
+            ) : isServerStream ? (
+              /* Server-stream mode: use <video> with proxy for m3u8 */
               <video
                 style={{
                   position: "absolute",
@@ -1043,8 +1043,35 @@ export default function MoviePage({
                 playsInline
                 crossOrigin="anonymous"
               />
+            ) : (
+              /* Local-stream mode: iframe for streaming sites */
+              <iframe
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  border: "none",
+                  background: "#000",
+                }}
+                src={
+                  sourceIsAsync(playerSource) && resolvedPlayerUrl
+                    ? resolvedPlayerUrl
+                    : getSourceUrl(
+                        playerSource,
+                        "movie",
+                        item.id,
+                        null,
+                        null,
+                        {},
+                        playerAccentColor,
+                        playerSubLang,
+                      )
+                }
+                allow="autoplay; encrypted-media"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              />
             )}
-            {/* Left-side overlay button group, flex row, no fixed px offsets */}
             <div className="player-overlay-group">
               <button
                 ref={sourceRef}

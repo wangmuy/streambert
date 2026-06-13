@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 // ── Streambert Server Mode ────────────────────────────────────────────────────
-// Runs as a standalone Node.js HTTP server with Playwright for player sources.
-// All four player sources (AllManga, Videasy, VidSrc, Vidking) are supported.
-// Video streams are proxied without decoding/transcoding.
+// Runs as a standalone Node.js HTTP server.
+//
+// Modes:
+//   local-stream (default) - Browser handles player directly (iframe).
+//     Server provides SPA + TMDB proxy + AllManga resolution.
+//     Requires browser to have direct internet access.
+//
+//   server-stream - Playwright on server handles player sources.
+//     Server intercepts m3u8 via headless Chromium and proxies content.
+//     Browser only needs LAN access to the server.
 //
 // Usage:
-//   PORT=8080 node server.js
-//   PORT=8080 node server.js --proxy http://proxy:8080
+//   PORT=8080 node server.js                                    (local-stream)
+//   PORT=8080 node server.js --mode server-stream --proxy ...   (server-stream)
 //   npm run server
 //
 // Environment:
@@ -17,6 +24,16 @@
 //
 // CLI arguments:
 //   --proxy <url> - override HTTP_PROXY env
+//   --mode <local-stream|server-stream> - player mode (default: local-stream)
+
+const STREAMBERT_MODE = (() => {
+  const modeIdx = process.argv.indexOf("--mode");
+  if (modeIdx !== -1 && process.argv[modeIdx + 1] === "server-stream") {
+    return "server-stream";
+  }
+  return "local-stream";
+})();
+console.log(`[server] mode: ${STREAMBERT_MODE}`);
 
 // Parse --proxy CLI arg BEFORE bootstrapping global-agent (env must be set first)
 // global-agent v3 reads GLOBAL_AGENT_HTTP_PROXY, not HTTP_PROXY directly.
@@ -447,9 +464,16 @@ app.get("/api/proxy/stream", async (req, res) => {
   }
 });
 
-// ── Fallback: serve React SPA for all unmatched routes ──
+// ── Fallback: serve React SPA for all unmatched routes, injecting mode ──
 app.get("*", (req, res) => {
-  res.sendFile(path.join(distPath, "index.html"));
+  const indexPath = path.join(distPath, "index.html");
+  if (!fs.existsSync(indexPath)) return res.status(404).send("Not built yet. Run: npx vite build");
+  let html = fs.readFileSync(indexPath, "utf8");
+  html = html.replace(
+    "</head>",
+    `<script>window.__STREAMBERT_MODE='${STREAMBERT_MODE}'</script></head>`,
+  );
+  res.send(html);
 });
 
 // ── Create HTTP server with WebSocket ─────────────────────────────────────────
@@ -478,6 +502,7 @@ app.use((req, res, next) => {
 server.listen(PORT, HOST, () => {
   const proxyUrl = process.env.HTTP_PROXY || process.env.HTTPS_PROXY || "none";
   console.log(`[server] Streambert ready at http://${HOST}:${PORT}`);
+  console.log(`[server] Mode: ${STREAMBERT_MODE}`);
   console.log(`[server] Data directory: ${settings.DATA_DIR}`);
   console.log(`[server] HTTP proxy: ${proxyUrl}`);
 });

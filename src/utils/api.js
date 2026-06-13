@@ -1,4 +1,4 @@
-import { isElectron, API_BASE } from "./env";
+import { isElectron, isServerStream, API_BASE } from "./env";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const IMG_BASE = "https://image.tmdb.org/t/p";
@@ -72,8 +72,8 @@ function _releaseSlot() {
 }
 
 export const tmdbFetch = async (path, apiKey) => {
-  // Server mode: call REST API with api_key in query param
-  if (!isElectron) {
+  // Server-stream mode: call REST API with api_key in query param
+  if (isServerStream) {
     const sep = path.includes("?") ? "&" : "?";
     const lang = getTmdbLanguage();
     const url = `${API_BASE}/api/tmdb${path}${sep}language=${lang}&api_key=${encodeURIComponent(apiKey)}`;
@@ -81,6 +81,7 @@ export const tmdbFetch = async (path, apiKey) => {
     if (!res.ok) throw new Error(`TMDB ${res.status}`);
     return res.json();
   }
+  // Electron or local-stream mode: call TMDB directly from browser
   const localizedPath = withLanguage(path);
   const cacheKey = `${apiKey}|${localizedPath}`;
   const cached = _tmdbCache.get(cacheKey);
@@ -352,8 +353,8 @@ export const fetchAnilistData = async (
   type = "ANIME",
   tmdbId = null,
 ) => {
-  // Server mode: call REST API
-  if (!isElectron) {
+  // Server-stream mode: call REST API
+  if (isServerStream) {
     try {
       const res = await fetch(`${API_BASE}/api/anilist/search?q=${encodeURIComponent(title)}`);
       if (!res.ok) return null;
@@ -362,9 +363,7 @@ export const fetchAnilistData = async (
       return null;
     }
   }
-  const cacheKey = tmdbId
-    ? `${type}__tmdb_${tmdbId}`
-    : `${type}__${title.toLowerCase().trim()}`;
+  // Electron or local-stream mode: call AniList directly
 
   const cache = getAnilistCache();
   const entry = cache[cacheKey];

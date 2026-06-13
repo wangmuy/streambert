@@ -3,13 +3,13 @@ import { StreambertLogo, PlayIcon } from "./Icons";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const isBrowser = typeof window !== "undefined" && !window.electron;
-const API_BASE = isBrowser ? window.location.origin : "";
+const _isServerStream = isBrowser && window.__STREAMBERT_MODE === "server-stream";
 
 async function validateToken(token) {
-  // Browser mode: validate through server (server handles proxy)
-  if (isBrowser) {
+  // Server-stream mode: validate through server (server handles proxy)
+  if (_isServerStream) {
     try {
-      const res = await fetch(`${API_BASE}/api/tmdb/configuration?api_key=${encodeURIComponent(token)}`, {
+      const res = await fetch(`${window.location.origin}/api/tmdb/configuration?api_key=${encodeURIComponent(token)}`, {
         signal: AbortSignal.timeout(10000),
       });
       if (res.status === 401) return { ok: false, reason: "invalid_token" };
