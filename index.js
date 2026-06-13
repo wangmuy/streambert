@@ -35,6 +35,12 @@ const _t0 = Date.now();
 const _bench = (label) =>
   console.log(`[boot] ${label}: +${Date.now() - _t0}ms`);
 
+// -- Global proxy agent (patches Node.js http/https) ---------------------------
+// Must be bootstrapped BEFORE any http.request() / https.request() calls.
+// This module monitors process.env.HTTP_PROXY / HTTPS_PROXY and routes all
+// Node.js-level HTTP traffic through the proxy automatically.
+require("global-agent").bootstrap();
+
 // -- Sub-modules ---------------------------------------------------------------
 const blockStats = require("./src/ipc/blockStats");
 const storageIpc = require("./src/ipc/storage");
@@ -42,6 +48,7 @@ const downloadsIpc = require("./src/ipc/downloads");
 const subtitlesIpc = require("./src/ipc/subtitles");
 const allmangaIpc = require("./src/ipc/allmanga");
 const playerIpc = require("./src/ipc/player");
+const proxyIpc = require("./src/ipc/proxy");
 
 // -- Ad/tracker block list -----------------------------------------------------
 const BLOCKED_HOSTS = [
@@ -322,6 +329,7 @@ allmangaIpc.register();
 playerIpc.register(getMainWindow, {
   writeSecretMigration: storageIpc.writeSecretMigration,
 });
+proxyIpc.register();
 blockStats.init(getMainWindow);
 
 // get-block-stats lives with its data
@@ -485,6 +493,21 @@ ipcMain.handle("popout-window-is-maximized", () => {
     : false;
 });
 
+// -- Command-line argument parsing ---------------------------------------------
+// Parse --proxy <url> to override the GUI setting.
+function parseCliArgs() {
+  const userArgs = process.argv.slice(1).filter((a) => !a.startsWith("--js-"));
+  const config = { url: "", enabled: false };
+
+  const proxyIdx = userArgs.indexOf("--proxy");
+  if (proxyIdx !== -1 && userArgs[proxyIdx + 1]) {
+    config.url = userArgs[proxyIdx + 1];
+    config.enabled = true;
+  }
+
+  return config;
+}
+
 // -- Single-instance lock ------------------------------------------------------
 const gotTheLock = app.requestSingleInstanceLock();
 
@@ -500,6 +523,14 @@ if (!gotTheLock) {
 
   app.whenReady().then(() => {
     _bench("app ready");
+
+    // Apply proxy config from CLI args (if provided) before creating window,
+    // so sessions are configured with proxy from the start.
+    const cliConfig = parseCliArgs();
+    if (cliConfig.enabled && cliConfig.url) {
+      proxyIpc.setEnvProxy(cliConfig.url);
+    }
+
     createWindow();
   });
   app.on("window-all-closed", () => app.quit());

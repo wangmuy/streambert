@@ -90,6 +90,9 @@ export const STORAGE_KEYS = {
   // Per-episode fallback source when the default (typically AllManga) lacks
   // the title. Shape: { [epKey]: sourceId }.
   SOURCE_FAILOVER_CACHE: "sourceFailoverCache",
+  // HTTP Proxy settings
+  PROXY_URL: "proxyUrl",
+  PROXY_ENABLED: "proxyEnabled",
 };
 
 export const getApiKey = () => storage.get(STORAGE_KEYS.API_KEY);

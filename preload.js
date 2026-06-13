@@ -184,4 +184,8 @@ contextBridge.exposeInMainWorld("electron", {
   },
   offScheduledBackupRequested: (h) =>
     ipcRenderer.removeListener("scheduled-backup-requested", h),
+  // HTTP Proxy configuration
+  getProxyConfig: () => ipcRenderer.invoke("get-proxy-config"),
+  setProxyConfig: (config) =>
+    ipcRenderer.invoke("set-proxy-config", config),
 });

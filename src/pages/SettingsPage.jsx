@@ -2193,6 +2193,131 @@ function SubtitleSettingsSection() {
   );
 }
 
+// ── Proxy Settings Section ─────────────────────────────────────────────────────
+function ProxySettingsSection() {
+  const [enabled, setEnabled] = useState(() => !!storage.get(STORAGE_KEYS.PROXY_ENABLED));
+  const [proxyUrl, setProxyUrl] = useState(() => storage.get(STORAGE_KEYS.PROXY_URL) || "");
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState(null);
+
+  const handleSave = async () => {
+    setError(null);
+    // Validate: if enabled, URL is required
+    if (enabled && !proxyUrl.trim()) {
+      setError("Proxy URL is required when proxy is enabled.");
+      return;
+    }
+
+    // Save to localStorage
+    storage.set(STORAGE_KEYS.PROXY_ENABLED, enabled ? 1 : 0);
+    storage.set(STORAGE_KEYS.PROXY_URL, proxyUrl.trim());
+
+    // Apply via IPC (main process handles all three layers)
+    if (window.electron?.setProxyConfig) {
+      const result = await window.electron.setProxyConfig({
+        url: proxyUrl.trim(),
+        enabled,
+      });
+      if (!result.ok) {
+        setError(result.error || "Failed to apply proxy settings.");
+        return;
+      }
+    }
+
+    setSaved(true);
+    setError(null);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  return (
+    <div style={{ marginBottom: 40 }}>
+      <div className="settings-section-title">HTTP Proxy</div>
+      <div
+        style={{
+          fontSize: 13,
+          color: "var(--text3)",
+          marginBottom: 16,
+          lineHeight: 1.6,
+        }}
+      >
+        Route all application HTTP/HTTPS traffic through an HTTP proxy server.
+        Localhost and loopback addresses are always bypassed.
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          marginBottom: 16,
+        }}
+      >
+        <Toggle
+          value={enabled}
+          onChange={(v) => {
+            setEnabled(v);
+            if (!v) setError(null); // clear error when turning off
+          }}
+          title={enabled ? "Disable proxy" : "Enable proxy"}
+        />
+        <div>
+          <div
+            style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}
+          >
+            Enable HTTP Proxy
+          </div>
+        </div>
+      </div>
+
+      <div style={{ marginBottom: 16 }}>
+        <div
+          style={{
+            fontSize: 12,
+            fontWeight: 600,
+            color: "var(--text2)",
+            marginBottom: 6,
+          }}
+        >
+          Proxy URL
+        </div>
+        <input
+          className="apikey-input"
+          style={{ flex: 1, minWidth: 260, marginBottom: 0 }}
+          placeholder="http://user:pass@host:port"
+          value={proxyUrl}
+          onChange={(e) => setProxyUrl(e.target.value)}
+          disabled={!enabled}
+        />
+        <div
+          style={{
+            fontSize: 11,
+            color: "var(--text3)",
+            marginTop: 4,
+            lineHeight: 1.5,
+          }}
+        >
+          Supports HTTP Basic authentication via URL (e.g.{" "}
+          <code>http://user:pass@proxy.example.com:8080</code>).
+          <br />
+          Localhost, 127.0.0.1, and [::1] are always excluded.
+        </div>
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <button className="btn btn-primary" onClick={handleSave}>
+          Apply
+        </button>
+        {saved && (
+          <span style={{ fontSize: 13, color: "#4caf50" }}>✓ Saved</span>
+        )}
+        {error && (
+          <span style={{ fontSize: 13, color: "var(--red)" }}>✕ {error}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── Notifications Section ─────────────────────────────────────────────────────
 function NotificationsSection() {
   const [notifyDownload, setNotifyDownload] = useState(
@@ -2441,6 +2566,22 @@ const SECTION_NAV = [
       "watchlist",
       "new episode",
       "release",
+    ],
+  },
+  {
+    id: "network",
+    label: "Network",
+    icon: "🌐",
+    keywords: [
+      "network",
+      "proxy",
+      "http",
+      "https",
+      "gateway",
+      "firewall",
+      "connection",
+      "internet",
+      "wifi",
     ],
   },
   {
@@ -3155,6 +3296,7 @@ export default function SettingsPage({
   const secSubtitles = useRef(null);
   const secDownloads = useRef(null);
   const secNotifications = useRef(null);
+  const secNetwork = useRef(null);
   const secInterface = useRef(null);
   const secLibrary = useRef(null);
   const secBackup = useRef(null);
@@ -3167,6 +3309,7 @@ export default function SettingsPage({
     subtitles: secSubtitles,
     downloads: secDownloads,
     notifications: secNotifications,
+    network: secNetwork,
     interface: secInterface,
     library: secLibrary,
     backup: secBackup,
@@ -4072,6 +4215,17 @@ export default function SettingsPage({
             subtitle="Desktop alerts for downloads and new episode releases"
           />
           <NotificationsSection />
+        </div>
+
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* GROUP: NETWORK                                                     */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        <div ref={secNetwork} style={{ scrollMarginTop: 80 }}>
+          <SectionGroupHeader
+            title="Network"
+            subtitle="HTTP proxy configuration for all application traffic"
+          />
+          <ProxySettingsSection />
         </div>
 
         {/* ══════════════════════════════════════════════════════════════════ */}

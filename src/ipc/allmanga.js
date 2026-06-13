@@ -280,15 +280,22 @@ function resolveWithYtdlp(youtubeUrl) {
     );
     if (which.status !== 0) return resolve(null);
 
-    const result = spawnSync(
-      "yt-dlp",
-      [
-        "--no-playlist",
-        "-f",
-        "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-        "-g", // print URL only
-        youtubeUrl,
-      ],
+    const args = [
+      "--no-playlist",
+      "-f",
+      "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+      "-g", // print URL only
+    ];
+
+    // Pass proxy to yt-dlp if configured via HTTP_PROXY env
+    const proxyUrl = process.env.HTTP_PROXY;
+    if (proxyUrl) {
+      args.push("--proxy", proxyUrl);
+    }
+
+    args.push(youtubeUrl);
+
+    const result = spawnSync("yt-dlp", args,
       { encoding: "utf8", timeout: 30000 },
     );
     if (result.status !== 0 || !result.stdout?.trim()) return resolve(null);
