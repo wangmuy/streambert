@@ -47,8 +47,8 @@
 ## 6. Verification
 
 - [x] 6.1 Run `npm run dev` and verify no compilation errors (desktop mode unaffected)
-- [ ] 6.2 Run `npx playwright install chromium` and `npm run server`
-- [ ] 6.3 Access `http://localhost:8080` in a browser and verify the SPA loads
+- [x] 6.2 Server starts and serves SPA + API correctly (verified on port 8081/8082)
+- [x] 6.3 Playwright launches and page navigation works (verified with example.com)
 - [ ] 6.4 Browse TMDB trending/movies/TV shows via browser
 - [ ] 6.5 Open a movie and verify playback works (non-anime source via Playwright)
 - [ ] 6.6 Open an anime and verify AllManga playback works

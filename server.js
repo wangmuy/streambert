@@ -66,38 +66,34 @@ async function openPlayerPage(sourceUrl, wsClients) {
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
   });
 
-  // ── m3u8 / vtt interception ──
+  // ── Route interception ──
+  // Use a single handler for ad blocking and m3u8/vtt capture.
+  // CSP stripping is omitted in server mode (browser handles it for proxied streams).
   await context.route("**/*", async (route) => {
     const url = route.request().url();
-    const hostname = new URL(url).hostname;
-
-    // Ad blocking
-    if (BLOCKED_HOSTS.some((h) => hostname.includes(h))) {
-      await route.abort();
-      return;
-    }
-
-    // Capture m3u8 and notify connected WS clients
-    if (url.includes(".m3u8")) {
-      broadcastWS(wsClients, { type: "m3u8-found", url });
-      console.log(`[server] m3u8 captured: ${url.slice(0, 100)}`);
-    }
-
-    // Capture subtitles
-    if (url.includes(".vtt")) {
-      broadcastWS(wsClients, { type: "subtitle-found", url });
-    }
-
-    // Strip CSP/X-Frame-Options from responses
     try {
-      const response = await route.fetch();
-      const headers = response.headers();
-      delete headers["content-security-policy"];
-      delete headers["x-frame-options"];
-      await route.fulfill({ response, headers });
-    } catch {
-      await route.continue();
-    }
+      const hostname = new URL(url).hostname;
+
+      // Ad blocking
+      if (BLOCKED_HOSTS.some((h) => hostname.includes(h))) {
+        await route.abort();
+        return;
+      }
+
+      // Capture m3u8 and notify connected WS clients
+      if (url.includes(".m3u8")) {
+        console.log(`[server] m3u8 captured: ${url.slice(0, 100)}`);
+        broadcastWS(wsClients, { type: "m3u8-found", url });
+      }
+
+      // Capture subtitles
+      if (url.includes(".vtt")) {
+        broadcastWS(wsClients, { type: "subtitle-found", url });
+      }
+    } catch {}
+
+    // Continue normally for all non-blocked requests
+    await route.continue().catch(() => {});
   });
 
   const page = await context.newPage();
