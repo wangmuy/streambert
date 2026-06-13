@@ -122,12 +122,13 @@ async function openPlayerPage(sourceUrl, wsClients) {
 
       // Capture m3u8 and notify connected WS clients
       if (url.includes(".m3u8")) {
-        console.log(`[server] m3u8 captured: ${url.slice(0, 100)}`);
+        console.log(`[playwright] +++ m3u8 CAPTURED: ${url.slice(0, 120)}`);
         broadcastWS(wsClients, { type: "m3u8-found", url });
       }
 
       // Capture subtitles
       if (url.includes(".vtt")) {
+        console.log(`[playwright] vtt found: ${url.slice(0, 80)}`);
         broadcastWS(wsClients, { type: "subtitle-found", url });
       }
     } catch {}
@@ -140,16 +141,22 @@ async function openPlayerPage(sourceUrl, wsClients) {
 
   // Set a timeout for m3u8 discovery
   const m3u8Timeout = new Promise((resolve) => {
-    setTimeout(() => resolve(null), 20000); // 20s timeout
+    setTimeout(() => resolve(null), 25000); // 25s timeout
   });
 
   try {
-    await page.goto(sourceUrl, { waitUntil: "domcontentloaded", timeout: 15000 });
-    // Wait for m3u8 to be captured (the route handler sends it via WS)
-    await m3u8Timeout;
+    console.log(`[playwright] navigating to ${sourceUrl.slice(0, 80)}...`);
+    const response = await page.goto(sourceUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
+    const status = response ? response.status() : "no response";
+    console.log(`[playwright] page loaded: HTTP ${status}`);
   } catch (e) {
-    console.log(`[server] page goto warning: ${e.message}`);
+    console.log(`[playwright] page goto error: ${e.message}`);
   }
+
+  // Wait for m3u8 to be captured (the route handler sends it via WS)
+  console.log(`[playwright] waiting for m3u8...`);
+  await m3u8Timeout;
+  console.log(`[playwright] m3u8 wait complete`);
 
   // Close page after timeout
   try { await page.close(); } catch {}
