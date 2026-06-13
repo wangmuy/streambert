@@ -827,6 +827,37 @@ export default function MoviePage({
                 >
                   🔒 Restricted
                 </button>
+              ) : !isElectron && !isServerStream ? (
+                /* Local-stream mode: show source buttons */
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {PLAYER_SOURCES.filter((s) => s.id !== "allmanga").map((src) => (
+                    <button
+                      key={src.id}
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        const url = getSourceUrl(
+                          src.id, "movie", item.id, null, null, {},
+                          playerAccentColor, playerSubLang,
+                        );
+                        window.open(url, "_blank");
+                      }}
+                    >
+                      <PlayIcon /> {src.label}
+                    </button>
+                  ))}
+                  {isAnime && (
+                    <button
+                      className="btn btn-primary"
+                      onClick={() => {
+                        setPlayerSource("allmanga");
+                        setPlaying(true);
+                        onHistory({ ...d, media_type: "movie" });
+                      }}
+                    >
+                      <PlayIcon /> AllManga
+                    </button>
+                  )}
+                </div>
               ) : (
                 <button className="btn btn-primary" onClick={handlePlay}>
                   <PlayIcon /> {playing ? "Restart" : "Play"}
