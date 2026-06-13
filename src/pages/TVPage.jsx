@@ -2022,6 +2022,7 @@ export default function TVPage({
                     tabIndex={-1}
                   />
                 ) : (
+                  /* Browser mode: use <video> with proxy for m3u8 */
                   <video
                     style={{
                       position: "absolute",
@@ -2030,7 +2031,13 @@ export default function TVPage({
                       height: "100%",
                       background: "#000",
                     }}
-                    src={isAsync && resolvedPlayerUrl ? resolvedPlayerUrl : undefined}
+                    src={
+                      isAsync && resolvedPlayerUrl
+                        ? resolvedPlayerUrl
+                        : m3u8Url
+                          ? `/api/proxy/m3u8?url=${encodeURIComponent(m3u8Url)}`
+                          : undefined
+                    }
                     controls
                     autoPlay
                     playsInline

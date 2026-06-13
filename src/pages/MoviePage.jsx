@@ -1002,7 +1002,7 @@ export default function MoviePage({
                 }}
               />
             ) : (
-              /* Browser mode: use <video> for direct play, or show m3u8 URL info */
+              /* Browser mode: use <video> with proxy for m3u8 */
               <video
                 style={{
                   position: "absolute",
@@ -1014,7 +1014,9 @@ export default function MoviePage({
                 src={
                   sourceIsAsync(playerSource) && resolvedPlayerUrl
                     ? resolvedPlayerUrl
-                    : undefined
+                    : m3u8Url
+                      ? `/api/proxy/m3u8?url=${encodeURIComponent(m3u8Url)}`
+                      : undefined
                 }
                 controls
                 autoPlay

@@ -325,6 +325,25 @@ app.post("/api/player/open", async (req, res) => {
   }
 });
 
+// ── M3U8 proxy route ──
+// Downloads the m3u8 playlist from the streaming CDN, rewrites all
+// .ts segment URLs to go through our /api/proxy/stream, so the browser
+// only needs to connect to this server (no client-side proxy needed).
+app.get("/api/proxy/m3u8", async (req, res) => {
+  try {
+    const url = req.query.url;
+    if (!url) return res.status(400).send("url required");
+    const proxyBase = `${req.protocol}://${req.get("host")}`;
+    const content = await streamProxy.proxyM3u8(url, proxyBase);
+    res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "no-store");
+    res.send(content);
+  } catch (e) {
+    res.status(502).send("m3u8 proxy error: " + e.message);
+  }
+});
+
 // ── Stream proxy route ──
 app.get("/api/proxy/stream", async (req, res) => {
   try {
