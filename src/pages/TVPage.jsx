@@ -1499,7 +1499,7 @@ export default function TVPage({
       });
       // d and selectedSeason are stable within a season view; onHistory is useCallback in App
     },
-    [d, selectedSeason, onHistory],
+    [d, selectedSeason, onHistory, isElectron, isServerStream, isAsync, playerSource, item.id, playerAccentColor, playerSubLang, playerEp.season, playerEp.episode],
   );
 
   const nextEp = useMemo(() => {
@@ -1682,6 +1682,49 @@ export default function TVPage({
                 )}
                 <p className="detail-overview">{displayOverview}</p>
                 <div className="detail-actions">
+                  {!isElectron && !isServerStream && (
+                    <div style={{ position: "relative", display: "inline-block" }}>
+                      <button
+                        ref={sourceRef}
+                        className="btn btn-ghost"
+                        onClick={() => setShowSourceMenu((v) => !v)}
+                        style={{ fontSize: 13 }}
+                      >
+                        <SourceIcon />
+                        {PLAYER_SOURCES.find((s) => s.id === playerSource)?.label || "Source"}
+                      </button>
+                      {showSourceMenu && (
+                        <div
+                          className="source-dropdown"
+                          style={{
+                            position: "absolute",
+                            top: "calc(100% + 6px)",
+                            left: 0,
+                            zIndex: 50,
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {PLAYER_SOURCES.filter((s) => s.id !== "allmanga" || isAnime).map((src) => (
+                            <button
+                              key={src.id}
+                              className={
+                                "source-dropdown__item" +
+                                (playerSource === src.id ? " source-dropdown__item--active" : "")
+                              }
+                              onClick={() => {
+                                setPlayerSource(src.id);
+                                storage.set(STORAGE_KEYS.PLAYER_SOURCE, src.id);
+                                setShowSourceMenu(false);
+                              }}
+                            >
+                              <span>{src.label}</span>
+                              {src.tag && <span className="source-dropdown__tag">{src.tag}</span>}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {trailerKey &&
                     (restricted ? (
                       <button
