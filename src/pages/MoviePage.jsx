@@ -51,6 +51,8 @@ import {
   setFailoverSource,
   clearFailoverSource,
 } from "../utils/storage";
+import { isElectron } from "../utils/env";
+import { connectWS, onWS } from "../utils/ws";
 import {
   fetchMovieRating,
   isRestricted,
@@ -401,7 +403,17 @@ export default function MoviePage({
     };
   }, [playing, playerSource, dubMode]);
 
+  // Listen for m3u8 URLs from Electron (desktop) or WebSocket (server mode)
   useEffect(() => {
+    // Connect WebSocket in browser mode
+    if (!isElectron) {
+      connectWS();
+      const unsub = onWS("m3u8-found", (data) => {
+        setM3u8Url((prev) => (prev !== data.url ? data.url : prev));
+      });
+      return unsub;
+    }
+    // Electron mode: listen via IPC
     if (!window.electron) return;
     const handler = window.electron.onM3u8Found((url) => {
       setM3u8Url((prev) => (prev !== url ? url : prev));
@@ -954,40 +966,62 @@ export default function MoviePage({
                 </button>
               </div>
             )}
-            <webview
-              ref={webviewRef}
-              src={
-                pipOpen
-                  ? "about:blank"
-                  : sourceIsAsync(playerSource)
-                    ? resolvedPlayerUrl || "about:blank"
-                    : getSourceUrl(
-                        playerSource,
-                        "movie",
-                        item.id,
-                        null,
-                        null,
-                        {},
-                        playerAccentColor,
-                        playerSubLang,
-                      )
-              }
-              partition="persist:player"
-              allowpopups="false"
-              sandbox="allow-scripts allow-same-origin allow-forms"
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                border: "none",
-                visibility:
-                  webviewLoading ||
-                  (sourceIsAsync(playerSource) && !resolvedPlayerUrl)
-                    ? "hidden"
-                    : "visible",
-              }}
-            />
+            {isElectron ? (
+              <webview
+                ref={webviewRef}
+                src={
+                  pipOpen
+                    ? "about:blank"
+                    : sourceIsAsync(playerSource)
+                      ? resolvedPlayerUrl || "about:blank"
+                      : getSourceUrl(
+                          playerSource,
+                          "movie",
+                          item.id,
+                          null,
+                          null,
+                          {},
+                          playerAccentColor,
+                          playerSubLang,
+                        )
+                }
+                partition="persist:player"
+                allowpopups="false"
+                sandbox="allow-scripts allow-same-origin allow-forms"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  border: "none",
+                  visibility:
+                    webviewLoading ||
+                    (sourceIsAsync(playerSource) && !resolvedPlayerUrl)
+                      ? "hidden"
+                      : "visible",
+                }}
+              />
+            ) : (
+              /* Browser mode: use <video> for direct play, or show m3u8 URL info */
+              <video
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  background: "#000",
+                }}
+                src={
+                  sourceIsAsync(playerSource) && resolvedPlayerUrl
+                    ? resolvedPlayerUrl
+                    : undefined
+                }
+                controls
+                autoPlay
+                playsInline
+                crossOrigin="anonymous"
+              />
+            )}
             {/* Left-side overlay button group, flex row, no fixed px offsets */}
             <div className="player-overlay-group">
               <button

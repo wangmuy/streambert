@@ -59,6 +59,8 @@ import {
 } from "../utils/storage";
 import { useAutoplay } from "../utils/useAutoplay";
 import { fetchAniSkipTimings } from "../utils/aniSkip";
+import { isElectron } from "../utils/env";
+import { connectWS, onWS } from "../utils/ws";
 import {
   fetchTVRating,
   isRestricted,
@@ -776,7 +778,17 @@ export default function TVPage({
     };
   }, [playing, selectedEp, playerSource, selectedSeason, dubMode]);
 
+  // Listen for m3u8 URLs from Electron (desktop) or WebSocket (server mode)
   useEffect(() => {
+    // Connect WebSocket in browser mode
+    if (!isElectron) {
+      connectWS();
+      const unsub = onWS("m3u8-found", (data) => {
+        setM3u8Url((prev) => (prev !== data.url ? data.url : prev));
+      });
+      return unsub;
+    }
+    // Electron mode: listen via IPC
     if (!window.electron) return;
     const handler = window.electron.onM3u8Found((url) => {
       setM3u8Url((prev) => (prev !== url ? url : prev));
@@ -1962,11 +1974,8 @@ export default function TVPage({
                           className="btn btn-ghost"
                           style={{
                             padding: "10px 22px",
-                            fontSize: "14px",
-                            fontWeight: "600",
-                            background: "rgba(255,255,255,0.05)",
                           }}
-                          onClick={cancelAutoplay}
+                          onClick={playCancel}
                         >
                           Cancel
                         </button>
@@ -1974,43 +1983,60 @@ export default function TVPage({
                     </div>
                   </div>
                 )}
-                <webview
-                  ref={webviewRef}
-                  src={
-                    pipOpen
-                      ? "about:blank"
-                      : isAsync
-                        ? resolvedPlayerUrl || "about:blank"
-                        : getSourceUrl(
-                            playerSource,
-                            "tv",
-                            item.id,
-                            playerEp.season,
-                            playerEp.episode,
-                            {},
-                            playerAccentColor,
-                            playerSubLang,
-                          )
-                  }
-                  partition="persist:player"
-                  allowpopups="false"
-                  sandbox="allow-scripts allow-same-origin allow-forms"
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    width: "100%",
-                    height: "100%",
-                    border: "none",
-                    outline: "none",
-                    boxShadow: "none",
-                    background: "black",
-                    visibility:
-                      webviewLoading || (isAsync && !resolvedPlayerUrl)
-                        ? "hidden"
-                        : "visible",
-                  }}
-                  tabIndex={-1}
-                />
+                {isElectron ? (
+                  <webview
+                    ref={webviewRef}
+                    src={
+                      pipOpen
+                        ? "about:blank"
+                        : isAsync
+                          ? resolvedPlayerUrl || "about:blank"
+                          : getSourceUrl(
+                              playerSource,
+                              "tv",
+                              item.id,
+                              playerEp.season,
+                              playerEp.episode,
+                              {},
+                              playerAccentColor,
+                              playerSubLang,
+                            )
+                    }
+                    partition="persist:player"
+                    allowpopups="false"
+                    sandbox="allow-scripts allow-same-origin allow-forms"
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      width: "100%",
+                      height: "100%",
+                      border: "none",
+                      outline: "none",
+                      boxShadow: "none",
+                      background: "black",
+                      visibility:
+                        webviewLoading || (isAsync && !resolvedPlayerUrl)
+                          ? "hidden"
+                          : "visible",
+                    }}
+                    tabIndex={-1}
+                  />
+                ) : (
+                  <video
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      width: "100%",
+                      height: "100%",
+                      background: "#000",
+                    }}
+                    src={isAsync && resolvedPlayerUrl ? resolvedPlayerUrl : undefined}
+                    controls
+                    autoPlay
+                    playsInline
+                    crossOrigin="anonymous"
+                  />
+                )}
                 {/* Left-side overlay button group, flex row, no fixed px offsets */}
                 <div className="player-overlay-group">
                   <button

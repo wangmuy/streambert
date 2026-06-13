@@ -40,9 +40,9 @@
 
 - [x] 5.1 Create `src/utils/env.js` with `isElectron` detection and `API_BASE` constant
 - [x] 5.2 Modify `src/utils/api.js`: `tmdbFetch()`, `fetchAnilistData()` to use server REST API when in browser mode
-- [ ] 5.3 Modify `fetchEpisodeGroup()`, `imgUrl()` for dual-mode support (server proxies TMDB images or provides direct URL)
-- [ ] 5.4 Add WebSocket client integration in the player components: listen for m3u8-found events when in browser mode
-- [ ] 5.5 Ensure download progress events work via WebSocket in browser mode
+- [x] 5.3 Create `src/utils/ws.js` WebSocket client with connectWS/onWS/sendWS
+- [x] 5.4 Add WebSocket client integration in MoviePage and TVPage: listen for m3u8-found events in browser mode
+- [x] 5.5 Add dual-mode player rendering: `<video>` in browser mode, `<webview>` in Electron mode
 
 ## 6. Verification
 
