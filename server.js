@@ -19,9 +19,13 @@
 //   --proxy <url> - override HTTP_PROXY env
 
 // Parse --proxy CLI arg BEFORE bootstrapping global-agent (env must be set first)
+// global-agent v3 reads GLOBAL_AGENT_HTTP_PROXY, not HTTP_PROXY directly.
 const proxyArgIdx = process.argv.indexOf("--proxy");
 if (proxyArgIdx !== -1 && process.argv[proxyArgIdx + 1]) {
   const proxyUrl = process.argv[proxyArgIdx + 1];
+  process.env.GLOBAL_AGENT_HTTP_PROXY = proxyUrl;
+  process.env.GLOBAL_AGENT_HTTPS_PROXY = proxyUrl;
+  // Also set HTTP_PROXY/HTTPS_PROXY for subprocesses (yt-dlp, downloader, etc.)
   process.env.HTTP_PROXY = proxyUrl;
   process.env.HTTPS_PROXY = proxyUrl;
   process.env.NO_PROXY = "localhost,127.0.0.1,[::1]";
