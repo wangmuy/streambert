@@ -72,11 +72,11 @@ function _releaseSlot() {
 }
 
 export const tmdbFetch = async (path, apiKey) => {
-  // Server mode: call REST API
+  // Server mode: call REST API with api_key in query param
   if (!isElectron) {
     const sep = path.includes("?") ? "&" : "?";
     const lang = getTmdbLanguage();
-    const url = `${API_BASE}/api/tmdb${path}${sep}language=${lang}`;
+    const url = `${API_BASE}/api/tmdb${path}${sep}language=${lang}&api_key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`TMDB ${res.status}`);
     return res.json();

@@ -174,10 +174,16 @@ const distPath = path.join(__dirname, "dist");
 app.use(express.static(distPath));
 
 // ── TMDB API routes ──
+// TMDB API key is sent by the browser client (api_key query param),
+// the server NEVER stores client API keys.
+function getApiKey(req) {
+  return req.query.api_key || null;
+}
+
 app.get("/api/tmdb/*", async (req, res) => {
   try {
-    const apiKey = settings.secureGet("apikey");
-    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const apiKey = getApiKey(req);
+    if (!apiKey) return res.status(401).json({ error: "api_key query param required" });
     const tmdbPath = "/" + req.params[0];
     const data = await tmdb.tmdbFetch(tmdbPath, apiKey, {
       language: req.query.language,
@@ -191,8 +197,8 @@ app.get("/api/tmdb/*", async (req, res) => {
 
 app.get("/api/tmdb/search/:type", async (req, res) => {
   try {
-    const apiKey = settings.secureGet("apikey");
-    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const apiKey = getApiKey(req);
+    if (!apiKey) return res.status(401).json({ error: "api_key query param required" });
     const data = await tmdb.tmdbSearch(req.query.query, apiKey, req.params.type, {
       language: req.query.language,
     });
@@ -204,8 +210,8 @@ app.get("/api/tmdb/search/:type", async (req, res) => {
 
 app.get("/api/tmdb/trending/:mediaType/:timeWindow", async (req, res) => {
   try {
-    const apiKey = settings.secureGet("apikey");
-    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const apiKey = getApiKey(req);
+    if (!apiKey) return res.status(401).json({ error: "api_key query param required" });
     const data = await tmdb.getTrending(
       req.params.mediaType, req.params.timeWindow, apiKey,
       { language: req.query.language }
@@ -218,8 +224,8 @@ app.get("/api/tmdb/trending/:mediaType/:timeWindow", async (req, res) => {
 
 app.get("/api/tmdb/movie/:id", async (req, res) => {
   try {
-    const apiKey = settings.secureGet("apikey");
-    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const apiKey = getApiKey(req);
+    if (!apiKey) return res.status(401).json({ error: "api_key query param required" });
     const data = await tmdb.getMovie(req.params.id, apiKey, {
       language: req.query.language,
     });
@@ -231,8 +237,8 @@ app.get("/api/tmdb/movie/:id", async (req, res) => {
 
 app.get("/api/tmdb/tv/:id", async (req, res) => {
   try {
-    const apiKey = settings.secureGet("apikey");
-    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const apiKey = getApiKey(req);
+    if (!apiKey) return res.status(401).json({ error: "api_key query param required" });
     const data = await tmdb.getTV(req.params.id, apiKey, {
       language: req.query.language,
     });
@@ -244,8 +250,8 @@ app.get("/api/tmdb/tv/:id", async (req, res) => {
 
 app.get("/api/tmdb/tv/:id/season/:season", async (req, res) => {
   try {
-    const apiKey = settings.secureGet("apikey");
-    if (!apiKey) return res.status(401).json({ error: "TMDB API key not set" });
+    const apiKey = getApiKey(req);
+    if (!apiKey) return res.status(401).json({ error: "api_key query param required" });
     const data = await tmdb.getTVSeason(
       req.params.id, parseInt(req.params.season), apiKey,
       { language: req.query.language }
