@@ -828,35 +828,55 @@ export default function MoviePage({
                   🔒 Restricted
                 </button>
               ) : !isElectron && !isServerStream ? (
-                /* Local-stream mode: show source buttons */
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {PLAYER_SOURCES.filter((s) => s.id !== "allmanga").map((src) => (
+                /* Local-stream mode: source selector + Play */
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <div style={{ position: "relative" }}>
                     <button
-                      key={src.id}
-                      className="btn btn-secondary"
-                      onClick={() => {
-                        const url = getSourceUrl(
-                          src.id, "movie", item.id, null, null, {},
-                          playerAccentColor, playerSubLang,
-                        );
-                        window.open(url, "_blank");
-                      }}
+                      ref={sourceRef}
+                      className="btn btn-ghost"
+                      onClick={() => setShowSourceMenu((v) => !v)}
+                      style={{ fontSize: 13 }}
                     >
-                      <PlayIcon /> {src.label}
+                      <SourceIcon />
+                      {PLAYER_SOURCES.find((s) => s.id === playerSource)?.label || "Source"}
                     </button>
-                  ))}
-                  {isAnime && (
-                    <button
-                      className="btn btn-primary"
-                      onClick={() => {
-                        setPlayerSource("allmanga");
-                        setPlaying(true);
-                        onHistory({ ...d, media_type: "movie" });
-                      }}
-                    >
-                      <PlayIcon /> AllManga
-                    </button>
-                  )}
+                    {showSourceMenu && (
+                      <div
+                        className="source-dropdown"
+                        style={{
+                          position: "absolute",
+                          bottom: "calc(100% + 8px)",
+                          left: 0,
+                          zIndex: 50,
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {PLAYER_SOURCES.filter((s) => s.id !== "allmanga" || isAnime).map((src) => (
+                          <button
+                            key={src.id}
+                            className={
+                              "source-dropdown__item" +
+                              (playerSource === src.id ? " source-dropdown__item--active" : "")
+                            }
+                            onClick={() => {
+                              setPlayerSource(src.id);
+                              storage.set(STORAGE_KEYS.PLAYER_SOURCE, src.id);
+                              setShowSourceMenu(false);
+                            }}
+                          >
+                            <span>{src.label}</span>
+                            {src.tag && <span className="source-dropdown__tag">{src.tag}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    className="btn btn-primary"
+                    onClick={handlePlay}
+                  >
+                    <PlayIcon /> Play
+                  </button>
                 </div>
               ) : (
                 <button className="btn btn-primary" onClick={handlePlay}>
