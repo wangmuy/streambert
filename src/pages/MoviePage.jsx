@@ -909,6 +909,7 @@ export default function MoviePage({
                   {resolvingUrl
                     ? "Looking up movie on AllManga…"
                     : `Loading ${PLAYER_SOURCES.find((s) => s.id === playerSource)?.label ?? "source"}…`}
+                  {!isElectron && ` (m3u8=${m3u8Url ? "✓" : "✗"} loading=${webviewLoading ? "✓" : "✗"})`}
                 </span>
               </div>
             )}
