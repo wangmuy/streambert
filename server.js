@@ -185,12 +185,17 @@ app.get("/api/tmdb/*", async (req, res) => {
     const apiKey = getApiKey(req);
     if (!apiKey) return res.status(401).json({ error: "api_key query param required" });
     const tmdbPath = "/" + req.params[0];
+    const proxyUrl = process.env.HTTP_PROXY || process.env.HTTPS_PROXY || "none";
+    console.log(`[tmdb] proxying ${tmdbPath} (proxy=${proxyUrl})`);
+    const start = Date.now();
     const data = await tmdb.tmdbFetch(tmdbPath, apiKey, {
       language: req.query.language,
       page: req.query.page,
     });
+    console.log(`[tmdb] ${tmdbPath} OK in ${Date.now() - start}ms`);
     res.json(data);
   } catch (e) {
+    console.log(`[tmdb] FAIL ${req.params[0]}: ${e.message}`);
     res.status(500).json({ error: e.message });
   }
 });
@@ -419,6 +424,8 @@ app.use((req, res, next) => {
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 server.listen(PORT, HOST, () => {
+  const proxyUrl = process.env.HTTP_PROXY || process.env.HTTPS_PROXY || "none";
   console.log(`[server] Streambert ready at http://${HOST}:${PORT}`);
   console.log(`[server] Data directory: ${settings.DATA_DIR}`);
+  console.log(`[server] HTTP proxy: ${proxyUrl}`);
 });

@@ -1,6 +1,8 @@
 // ── TMDB API client (portable, no Electron dependency) ─────────────────────────
-// Extracted from src/utils/api.js for server-side use.
+// Uses https.request() instead of fetch() so global-agent can intercept and
+// route through HTTP_PROXY.
 
+const https = require("https");
 const TMDB_BASE = "https://api.themoviedb.org/3";
 
 // ── In-memory response cache ──
@@ -25,33 +27,65 @@ function setCache(key, data) {
 }
 
 /**
- * Fetch from TMDB API using the server-side API key.
- * @param {string} path - e.g. "/trending/movie/week"
- * @param {string} apiKey - TMDB API key
- * @param {object} options - { language, page }
+ * HTTPS request helper (patched by global-agent → respects HTTP_PROXY).
+ */
+function httpsGet(urlStr, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const req = https.request(
+      {
+        hostname: u.hostname,
+        path: u.pathname + u.search,
+        method: "GET",
+        headers: {
+          "User-Agent": "Streambert/2.5",
+          ...headers,
+        },
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (c) => (data += c));
+        res.on("end", () => {
+          resolve({ status: res.statusCode, body: data });
+        });
+      },
+    );
+    req.on("error", reject);
+    req.setTimeout(15000, () => {
+      req.destroy();
+      reject(new Error("timeout"));
+    });
+    req.end();
+  });
+}
+
+/**
+ * Fetch from TMDB API via https.request (respects global-agent proxy).
  */
 async function tmdbFetch(path, apiKey, options = {}) {
   const lang = options.language || "en-US";
   const sep = path.includes("?") ? "&" : "?";
-  const localizedPath = `${path}${sep}language=${lang}`;
+  let localizedPath = `${path}${sep}language=${lang}`;
   if (options.page) {
-    localizedPath + `&page=${options.page}`;
+    localizedPath += `&page=${options.page}`;
   }
 
   const cacheKey = `${apiKey}|${localizedPath}`;
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
-  const res = await fetch(`${TMDB_BASE}${localizedPath}`, {
-    headers: { Authorization: `Bearer ${apiKey}` },
+  const url = `${TMDB_BASE}${localizedPath}`;
+  const res = await httpsGet(url, {
+    Authorization: `Bearer ${apiKey}`,
+    Accept: "application/json",
   });
 
   if (res.status === 401 || res.status === 403) {
     throw new Error("TMDB auth error");
   }
-  if (!res.ok) throw new Error(`TMDB ${res.status}`);
+  if (!res.ok && res.status >= 400) throw new Error(`TMDB ${res.status}`);
 
-  const data = await res.json();
+  const data = JSON.parse(res.body);
   setCache(cacheKey, data);
   return data;
 }
