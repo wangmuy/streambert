@@ -630,9 +630,18 @@ export default function MoviePage({
   const handlePlay = useCallback(() => {
     setM3u8Url(null);
     setInterceptedSubs([]);
+    // Local-stream mode: open non-AllManga sources in a new tab
+    if (!isElectron && !isServerStream && !sourceIsAsync(playerSource)) {
+      const url = getSourceUrl(
+        playerSource, "movie", item.id, null, null, {},
+        playerAccentColor, playerSubLang,
+      );
+      window.open(url, "_blank");
+      return;
+    }
     setPlaying(true);
     onHistory({ ...d, media_type: "movie" });
-  }, [d, onHistory]);
+  }, [d, onHistory, playerSource, item.id, playerAccentColor, playerSubLang]);
 
   // Intercept fullscreen requests from embedded players (vidsrc / 2embed use
   // the native Fullscreen API which would otherwise fullscreen the entire app).

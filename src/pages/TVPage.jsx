@@ -1477,6 +1477,17 @@ export default function TVPage({
       resolvingUrlRef.current = false;
       setResolvingUrl(false);
       setResolveError(null);
+
+      // Local-stream mode: open non-AllManga sources in a new tab
+      if (!isElectron && !isServerStream && !isAsync) {
+        const url = getSourceUrl(
+          playerSource, "tv", item.id, playerEp.season, ep.episode_number, {},
+          playerAccentColor, playerSubLang,
+        );
+        window.open(url, "_blank");
+        return;
+      }
+
       setSelectedEp(ep);
       setPlaying(true);
       onHistory({
