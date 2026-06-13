@@ -6,11 +6,31 @@
 //
 // Usage:
 //   PORT=8080 node server.js
+//   PORT=8080 node server.js --proxy http://proxy:8080
 //   npm run server
 //
 // Environment:
 //   PORT          - HTTP server port (default 8080)
+//   HOST          - bind address (default 0.0.0.0)
 //   STREAMBERT_DATA_DIR - data directory (default ./userData)
+//   HTTP_PROXY    - HTTP proxy URL for outgoing requests
+//
+// CLI arguments:
+//   --proxy <url> - override HTTP_PROXY env
+
+// Bootstrap global-agent for Node.js http/https proxy support
+// (affects allmanga resolver, subtitle downloads, etc.)
+try { require("global-agent").bootstrap(); } catch {}
+
+// Parse --proxy CLI arg (override HTTP_PROXY env)
+const proxyArgIdx = process.argv.indexOf("--proxy");
+if (proxyArgIdx !== -1 && process.argv[proxyArgIdx + 1]) {
+  const proxyUrl = process.argv[proxyArgIdx + 1];
+  process.env.HTTP_PROXY = proxyUrl;
+  process.env.HTTPS_PROXY = proxyUrl;
+  process.env.NO_PROXY = "localhost,127.0.0.1,[::1]";
+  console.log(`[server] Using proxy: ${proxyUrl}`);
+}
 
 const express = require("express");
 const http = require("http");
@@ -61,10 +81,18 @@ async function openPlayerPage(sourceUrl, wsClients) {
   const browser = await getBrowser();
   if (!browser) return { ok: false, error: "Playwright not available" };
 
-  const context = await browser.newContext({
+  const contextOptions = {
     userAgent:
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-  });
+  };
+
+  // Pass HTTP_PROXY to Playwright if configured
+  const proxyUrl = process.env.HTTP_PROXY;
+  if (proxyUrl) {
+    contextOptions.proxy = { server: proxyUrl };
+  }
+
+  const context = await browser.newContext(contextOptions);
 
   // ── Route interception ──
   // Use a single handler for ad blocking and m3u8/vtt capture.

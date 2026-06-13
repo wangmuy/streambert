@@ -43,6 +43,9 @@
 - [x] 5.3 Create `src/utils/ws.js` WebSocket client with connectWS/onWS/sendWS
 - [x] 5.4 Add WebSocket client integration in MoviePage and TVPage: listen for m3u8-found events in browser mode
 - [x] 5.5 Add dual-mode player rendering: `<video>` in browser mode, `<webview>` in Electron mode
+- [x] 5.6 Fix `secureStorage` to use server REST API in browser mode (API key save/load)
+- [x] 5.7 Fix `ExternalLink` in SetupScreen to use normal `<a>` in browser mode
+- [x] 5.8 Add `--proxy` CLI arg and `global-agent` bootstrap to server.js
 
 ## 6. Verification
 

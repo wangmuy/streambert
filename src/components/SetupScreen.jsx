@@ -72,18 +72,23 @@ function errorMessage(reason, status) {
 }
 
 function ExternalLink({ href, className, children }) {
-  return (
-    <a
-      className={className}
-      href={href}
-      onClick={(e) => {
-        e.preventDefault();
-        window.electron.openExternal(href);
-      }}
-    >
-      {children}
-    </a>
-  );
+  const isElectron = typeof window !== "undefined" && !!window.electron;
+  if (isElectron) {
+    return (
+      <a
+        className={className}
+        href={href}
+        onClick={(e) => {
+          e.preventDefault();
+          window.electron.openExternal(href);
+        }}
+      >
+        {children}
+      </a>
+    );
+  }
+  // Browser mode: normal link
+  return <a className={className} href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
 export default function SetupScreen({ onSave, onSkip }) {

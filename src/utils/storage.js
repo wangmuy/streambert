@@ -146,8 +146,8 @@ export function formatBytes(bytes) {
 }
 
 // ── Secure storage for sensitive keys ────────────────────────────────────────
-// Uses Electron safeStorage (OS keychain / DPAPI / libsecret).
-// All methods are async. Non-Electron environments silently fall back to no-op.
+// Uses Electron safeStorage (OS keychain / DPAPI / libsecret) in Electron mode.
+// Falls back to server REST API (/api/settings/secure/:key) in browser mode.
 //
 // Sensitive keys managed here (NOT stored in localStorage):
 //   "apikey"      - TMDB API key
@@ -157,17 +157,40 @@ export function formatBytes(bytes) {
 const _isElectronSecure =
   typeof window !== "undefined" && !!window.electron?.secureGet;
 
+/** Server API base URL (empty in Electron mode). */
+const _apiBase = !_isElectronSecure && typeof window !== "undefined"
+  ? window.location.origin
+  : "";
+
 export const secureStorage = {
   /** Read an encrypted value. Returns null if not set. */
   async get(key) {
-    if (!_isElectronSecure) return null;
-    return window.electron.secureGet(key);
+    if (_isElectronSecure) {
+      return window.electron.secureGet(key);
+    }
+    // Browser mode: fetch from server REST API
+    try {
+      const res = await fetch(`${_apiBase}/api/settings/secure/${key}`);
+      const data = await res.json();
+      return data.value || null;
+    } catch {
+      return null;
+    }
   },
 
   /** Write an encrypted value. Pass null/empty to delete. */
   async set(key, value) {
-    if (!_isElectronSecure) return;
-    return window.electron.secureSet(key, value ?? "");
+    if (_isElectronSecure) {
+      return window.electron.secureSet(key, value ?? "");
+    }
+    // Browser mode: save via server REST API
+    try {
+      await fetch(`${_apiBase}/api/settings/secure/${key}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value: value ?? "" }),
+      });
+    } catch {}
   },
 };
 
